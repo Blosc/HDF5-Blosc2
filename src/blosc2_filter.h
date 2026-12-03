@@ -40,6 +40,13 @@ __declspec(dllexport)
 int32_t compute_blosc2_blocksize(int32_t chunksize, int32_t typesize,
                                  int clevel, int compcode);
 
+/* The main filter definition struct. Use H5Z_class3_t if available (introduced in HDF5 2.3.0) */
+#if H5_VERSION_GE(2, 3, 0)
+const extern H5Z_class3_t blosc2_H5Filter[1];
+#else /* H5_VERSION_GE */
+const extern H5Z_class2_t blosc2_H5Filter[1];
+#endif /* H5_VERSION_GE */
+
 #ifdef __cplusplus
 }
 #endif

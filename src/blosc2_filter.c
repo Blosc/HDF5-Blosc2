@@ -61,22 +61,52 @@ size_t blosc2_filter_function(unsigned flags, size_t cd_nelmts,
 herr_t blosc2_set_local(hid_t dcpl, hid_t type, hid_t space);
 
 
+/* Use H5Z_class3_t if available (introduced in HDF5 2.3.0) */
+#if H5_VERSION_GE(2, 3, 0)
+const H5Z_class3_t blosc2_H5Filter[1] = {
+    {
+        H5Z_CLASS_T_VERS_3,
+        (H5Z_filter_t)(FILTER_BLOSC2),
+        1,                   /* encoder_present flag (set to true) */
+        1,                   /* decoder_present flag (set to true) */
+        "blosc2",
+        /* Filter info  */
+        NULL,                           /* The "can apply" callback */
+        (H5Z_set_local_func_t)(blosc2_set_local), /* The "set local" callback */
+        (H5Z_func_t)(blosc2_filter_function),    /* The filter function */
+        H5Z_FEAT_FILTER_THREADSAFE |
+            H5Z_FEAT_FILTER_NO_H5_CALLS, /* This filter is thread-safe and does not re-enter the HDF5 library */
+    }
+};
+#else /* H5_VERSION_GE */
+const H5Z_class2_t blosc2_H5Filter[1] = {
+    {
+        H5Z_CLASS_T_VERS,
+        (H5Z_filter_t)(FILTER_BLOSC2),
+        1,                   /* encoder_present flag (set to true) */
+        1,                   /* decoder_present flag (set to true) */
+        "blosc2",
+        /* Filter info  */
+        NULL,                           /* The "can apply" callback */
+        (H5Z_set_local_func_t)(blosc2_set_local), /* The "set local" callback */
+        (H5Z_func_t)(blosc2_filter_function),    /* The filter function */
+    }
+};
+#endif /* H5_VERSION_GE */
+
+
 /* Register the filter, passing on the HDF5 return value */
 int register_blosc2(char **version, char **date){
 
     int retval;
 
-    H5Z_class_t filter_class = {
-        H5Z_CLASS_T_VERS,
-        (H5Z_filter_t)(FILTER_BLOSC2),
-        1, 1,
-        "blosc2",
-        NULL,
-        (H5Z_set_local_func_t)(blosc2_set_local),
-        (H5Z_func_t)(blosc2_filter_function)
-    };
+    /* Initialize blosc2, and do c-blosc2's lazy one-time setup here while HDF5 is still
+     * serial */
+    blosc2_init();
+    (void)blosc2_get_io_cb(BLOSC2_IO_FILESYSTEM);
+    (void)blosc2_list_compressors();
 
-    retval = H5Zregister(&filter_class);
+    retval = H5Zregister(blosc2_H5Filter);
     if (retval < 0){
         PUSH_ERR("register_blosc2", H5E_CANTREGISTER, "Can't register Blosc2 filter");
     }
@@ -186,7 +216,7 @@ herr_t blosc2_set_local(hid_t dcpl, hid_t type, hid_t space) {
 /* From Blosc2's "examples/get_blocksize.c". */
 int32_t compute_blosc2_blocksize(int32_t chunksize, int32_t typesize,
                                  int clevel, int compcode) {
-  static uint8_t data_dest[BLOSC2_MAX_OVERHEAD];
+  uint8_t        data_dest[BLOSC2_MAX_OVERHEAD];
   blosc2_cparams cparams = BLOSC2_CPARAMS_DEFAULTS;
   cparams.compcode = (compcode < 0) ? DEFAULT_COMPCODE : compcode;
   cparams.clevel = clevel;
@@ -325,8 +355,6 @@ size_t blosc2_filter_function(unsigned flags, size_t cd_nelmts,
       chunksize *= (size_t) cd_values[8 + i];
     }
   }
-
-  blosc2_init();
 
   if (!(flags & H5Z_FLAG_REVERSE)) {
     /* We're compressing */
@@ -604,7 +632,6 @@ size_t blosc2_filter_function(unsigned flags, size_t cd_nelmts,
 
   failed:
   if (outbuf) free(outbuf);
-  blosc2_destroy();
 
   return 0;
 
