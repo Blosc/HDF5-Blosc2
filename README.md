@@ -91,6 +91,27 @@ Unix build tools installed, do::
 This generates the library/plugin files required above in the ``build``
 directory.
 
+CMake uses an installed C-Blosc2 when it finds one (set ``Blosc2_DIR`` to the
+directory containing ``Blosc2Config.cmake`` if it is not found automatically),
+and otherwise downloads and builds C-Blosc2 with ``FetchContent``. To build
+against a local C-Blosc2 checkout, set ``FETCHCONTENT_SOURCE_DIR_BLOSC2``; to
+forbid downloads, set ``FETCHCONTENT_FULLY_DISCONNECTED=ON``.
+
+These options control the build:
+
+| Option | Default | Description |
+|---|---|---|
+| `BUILD_PLUGIN` | `ON` | Build the `H5Zblosc2` plugin |
+| `BUILD_TESTS` | `ON` | Build and register the tests (top-level builds only) |
+| `BLOSC2_HDF5_INSTALL` | `ON` at top level, `OFF` as a subproject | Install the library, header and plugin |
+| `PLUGIN_INSTALL_PATH` | `/usr/local/hdf5/lib/plugin` | Where to install the plugin |
+
+The filter can also be built as part of another CMake project with
+``add_subdirectory()`` or ``FetchContent``. If that project already defines a
+``Blosc2::blosc2``, ``Blosc2::blosc2_shared`` or ``Blosc2::blosc2_static``
+target, the filter links to it. The filter targets are available as
+``blosc2_hdf5::filter`` and ``blosc2_hdf5::plugin``.
+
 ## Acknowledgments
 
 This filter was initially written by Francesc Alted, based on the
