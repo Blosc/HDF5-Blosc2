@@ -93,22 +93,18 @@ directory.
 
 CMake uses an installed C-Blosc2 when it finds one (set ``Blosc2_DIR`` to the
 directory containing ``Blosc2Config.cmake`` if it is not found automatically),
-and otherwise downloads and builds C-Blosc2. These options control the build:
+and otherwise downloads and builds C-Blosc2 with ``FetchContent``. To build
+against a local C-Blosc2 checkout, set ``FETCHCONTENT_SOURCE_DIR_BLOSC2``; to
+forbid downloads, set ``FETCHCONTENT_FULLY_DISCONNECTED=ON``.
+
+These options control the build:
 
 | Option | Default | Description |
 |---|---|---|
-| `BLOSC2_HDF5_BUILD_PLUGIN` | `ON` | Build the `H5Zblosc2` plugin |
-| `BLOSC2_HDF5_BUILD_TESTS` | `ON` at top level, `OFF` as a subproject | Build and register the tests |
-| `BLOSC2_HDF5_FETCH_BLOSC2` | `ON` | Download C-Blosc2 when it is not found |
-| `BLOSC2_HDF5_BLOSC2_GIT_TAG` | `main` | C-Blosc2 tag or branch to download |
+| `BUILD_PLUGIN` | `ON` | Build the `H5Zblosc2` plugin |
+| `BUILD_TESTS` | `ON` | Build and register the tests (top-level builds only) |
 | `BLOSC2_HDF5_INSTALL` | `ON` at top level, `OFF` as a subproject | Install the library, header and plugin |
 | `PLUGIN_INSTALL_PATH` | `/usr/local/hdf5/lib/plugin` | Where to install the plugin |
-
-To build against a local C-Blosc2 checkout instead of downloading one, set the
-standard FetchContent variable ``FETCHCONTENT_SOURCE_DIR_BLOSC2``.
-
-The old option names ``BUILD_TESTS`` and ``BUILD_PLUGIN`` are still accepted
-when this is the top-level project.
 
 The filter can also be built as part of another CMake project with
 ``add_subdirectory()`` or ``FetchContent``. If that project already defines a

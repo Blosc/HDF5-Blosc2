@@ -9,32 +9,19 @@ else()
 endif()
 
 # options
-# BUILD_TESTS and BUILD_PLUGIN are the previous names of these options. They
-# are still honored as defaults when this is the top-level project; in a
-# subproject they would belong to the parent project.
-if(BLOSC2_HDF5_IS_TOP_LEVEL AND DEFINED BUILD_TESTS)
-    set(_blosc2_hdf5_tests_default ${BUILD_TESTS})
-else()
-    set(_blosc2_hdf5_tests_default ${BLOSC2_HDF5_IS_TOP_LEVEL})
-endif()
-if(BLOSC2_HDF5_IS_TOP_LEVEL AND DEFINED BUILD_PLUGIN)
-    set(_blosc2_hdf5_plugin_default ${BUILD_PLUGIN})
-else()
-    set(_blosc2_hdf5_plugin_default ON)
+# BUILD_TESTS is only defined and used when this is the top-level project; in
+# a subproject that name belongs to the parent project.
+if(BLOSC2_HDF5_IS_TOP_LEVEL)
+    option(BUILD_TESTS
+        "Build test programs form the blosc2 filter" ON)
 endif()
 
-option(BLOSC2_HDF5_BUILD_TESTS
-    "Build test programs for the blosc2 filter" ${_blosc2_hdf5_tests_default})
-option(BLOSC2_HDF5_BUILD_PLUGIN
-    "Build dynamically loadable plugin for HDF5 version > 1.8.11" ${_blosc2_hdf5_plugin_default})
-option(BLOSC2_HDF5_FETCH_BLOSC2
-    "Download and build C-Blosc2 when it is not already available" ON)
-set(BLOSC2_HDF5_BLOSC2_GIT_TAG "main" CACHE STRING
-    "C-Blosc2 git tag or branch to download when BLOSC2_HDF5_FETCH_BLOSC2 is ON")
+option(BUILD_PLUGIN
+    "Build dynamically loadable plugin for HDF5 version > 1.8.11" ON)
 option(BLOSC2_HDF5_INSTALL
     "Install the blosc2 filter library, header and plugin" ${BLOSC2_HDF5_IS_TOP_LEVEL})
 
-if(BLOSC2_HDF5_BUILD_PLUGIN)
+if(BUILD_PLUGIN)
     set(PLUGIN_INSTALL_PATH "/usr/local/hdf5/lib/plugin" CACHE PATH
       "Where to install the dynamic HDF5-plugin")
 endif()
@@ -83,7 +70,7 @@ function(blosc2_hdf5_fetch_blosc2)
     set(BUILD_PLUGINS OFF)
     FetchContent_Declare(blosc2
         GIT_REPOSITORY https://github.com/Blosc/c-blosc2.git
-        GIT_TAG ${BLOSC2_HDF5_BLOSC2_GIT_TAG}
+        GIT_TAG v3.9.1
         GIT_SHALLOW TRUE
     )
     FetchContent_MakeAvailable(blosc2)
@@ -94,14 +81,14 @@ if(NOT BLOSC2_HDF5_BLOSC2_TARGET)
     find_package(Blosc2 CONFIG QUIET)
     blosc2_hdf5_select_blosc2_target(BLOSC2_HDF5_BLOSC2_TARGET)
 endif()
-if(NOT BLOSC2_HDF5_BLOSC2_TARGET AND BLOSC2_HDF5_FETCH_BLOSC2)
-    message(STATUS "C-Blosc2 not found, using FetchContent (${BLOSC2_HDF5_BLOSC2_GIT_TAG})")
+if(NOT BLOSC2_HDF5_BLOSC2_TARGET)
+    message(STATUS "C-Blosc2 not found, using FetchContent")
     blosc2_hdf5_fetch_blosc2()
     blosc2_hdf5_select_blosc2_target(BLOSC2_HDF5_BLOSC2_TARGET)
 endif()
 if(NOT BLOSC2_HDF5_BLOSC2_TARGET)
-    message(FATAL_ERROR "C-Blosc2 was not found. Set Blosc2_DIR to the directory "
-        "containing Blosc2Config.cmake, or set BLOSC2_HDF5_FETCH_BLOSC2=ON.")
+    message(FATAL_ERROR "C-Blosc2 did not provide a Blosc2::blosc2, "
+        "Blosc2::blosc2_shared or Blosc2::blosc2_static target.")
 endif()
 message(STATUS "Using C-Blosc2 target ${BLOSC2_HDF5_BLOSC2_TARGET}")
 
@@ -124,7 +111,7 @@ target_link_libraries(blosc2_filter_shared
     PUBLIC ${BLOSC2_HDF5_BLOSC2_TARGET}
     PRIVATE ${HDF5_LIBRARIES})
 
-if(BLOSC2_HDF5_BUILD_PLUGIN)
+if(BUILD_PLUGIN)
     add_library(blosc2_plugin_shared SHARED ${PLUGIN_SOURCES})
     add_library(blosc2_hdf5::plugin ALIAS blosc2_plugin_shared)
     set_target_properties(
@@ -148,7 +135,7 @@ if(BLOSC2_HDF5_INSTALL)
 endif()
 
 # test
-if(BLOSC2_HDF5_BUILD_TESTS)
+if(BLOSC2_HDF5_IS_TOP_LEVEL AND BUILD_TESTS)
     enable_testing()
     set(CMAKE_THREAD_PREFER_PTHREAD TRUE)
     find_package(Threads REQUIRED)
