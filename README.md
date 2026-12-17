@@ -80,7 +80,7 @@ installed to work.   It is simplest to just use the provided ``cmake``
 build scripts, which compile and both the filter and the Blosc2 library
 into a library for you
 
-Assuming you have `cmake <http://www.cmake.org/>`_ and other standard
+Assuming you have `cmake <http://www.cmake.org/>`_ 3.24 or later and other standard
 Unix build tools installed, do::
 
     mkdir build
@@ -93,9 +93,10 @@ directory.
 
 CMake uses an installed C-Blosc2 when it finds one (set ``Blosc2_DIR`` to the
 directory containing ``Blosc2Config.cmake`` if it is not found automatically),
-and otherwise downloads and builds C-Blosc2 with ``FetchContent``. To build
-against a local C-Blosc2 checkout, set ``FETCHCONTENT_SOURCE_DIR_BLOSC2``; to
-forbid downloads, set ``FETCHCONTENT_FULLY_DISCONNECTED=ON``.
+and otherwise downloads and builds C-Blosc2, including its plugin filters and
+codecs, with ``FetchContent``. To build against a local C-Blosc2 checkout, set
+``FETCHCONTENT_SOURCE_DIR_BLOSC2``; to forbid downloads, set
+``FETCHCONTENT_FULLY_DISCONNECTED=ON``.
 
 These options control the build:
 
