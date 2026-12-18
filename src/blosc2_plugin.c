@@ -17,13 +17,11 @@ H5PL_type_t H5PLget_plugin_type(void) { return H5PL_TYPE_FILTER; }
 const void* H5PLget_plugin_info(void)
 {
 
-    void *blosc2_H5Filter = NULL;
+    const void *blosc2_H5Filter = NULL;
 
     /* Initialize blosc2, and do c-blosc2's lazy one-time setup here while HDF5 is still
      * serial */
-    blosc2_init();
-    (void)blosc2_get_io_cb(BLOSC2_IO_FILESYSTEM);
-    (void)blosc2_list_compressors();
+    init_blosc2_threadsafe();
 
     /* Get pointer to filter struct */
     blosc2_H5Filter = blosc2_get_filter_struct();

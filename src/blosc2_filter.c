@@ -52,7 +52,22 @@ herr_t blosc2_set_local(hid_t dcpl, hid_t type, hid_t space);
 
 /* Use H5Z_class3_t if available (introduced in HDF5 2.3.0) */
 #if H5_VERSION_GE(2, 3, 0)
-H5Z_class3_t blosc2_H5Filter_v3[1] = {
+const H5Z_class3_t blosc2_H5Filter_v3_ts[1] = {
+    {
+        H5Z_CLASS_T_VERS_3,
+        (H5Z_filter_t)(FILTER_BLOSC2),
+        1,                   /* encoder_present flag (set to true) */
+        1,                   /* decoder_present flag (set to true) */
+        "blosc2",
+        /* Filter info  */
+        NULL,                           /* The "can apply" callback */
+        (H5Z_set_local_func_t)(blosc2_set_local), /* The "set local" callback */
+        (H5Z_func_t)(blosc2_filter_function),    /* The filter function */
+        H5Z_FEAT_FILTER_THREADSAFE |
+            H5Z_FEAT_FILTER_NO_H5_CALLS, /* This filter is thread-safe and does not re-enter the HDF5 library */
+    }
+};
+const H5Z_class3_t blosc2_H5Filter_v3_nots[1] = {
     {
         H5Z_CLASS_T_VERS_3,
         (H5Z_filter_t)(FILTER_BLOSC2),
@@ -82,53 +97,53 @@ const H5Z_class2_t blosc2_H5Filter_v2[1] = {
 };
 
 
+/* Initialize blosc2 is a way that avoids races in blosc2 in some versions, explicitly calling
+ * one-time init functions that can be problematic when called concurrently. This function
+ * should only be called serially, either through register_blosc2() or through
+ * H5PLget_plugin_info(). */
+void init_blosc2_threadsafe(void) {
+
+    blosc2_init();
+    (void)blosc2_get_io_cb(BLOSC2_IO_FILESYSTEM);
+    (void)blosc2_list_compressors();
+}
+
 /* Returns a pointer to the H5Z_class(2,3)_t struct for this filter */
-void *blosc2_get_filter_struct(void) {
+const void *blosc2_get_filter_struct(void) {
 
 #if H5_VERSION_GE(2, 3, 0)
     /* The version of HDF5 that this plugin was compiled against may be different from the version
      * linked against. Check if the linked version is >= 2.3.0 */
 
-    unsigned major, minor, release;
+    unsigned hdf5_major, hdf5_minor, hdf5_release;
 
-    if (H5get_libversion(&major, &minor, &release) < 0) {
+    if (H5get_libversion(&hdf5_major, &hdf5_minor, &hdf5_release) < 0) {
         PUSH_ERR("blosc2_get_filter_struct", H5E_CANTGET, "Can't get library version");
         return NULL;
     }
 
     /* If the version is >= 2.3.0, then check blosc2 version, otherwise use v2 */
-    if (major > 2 || (major == 2 && minor >= 3)) {
+    if (hdf5_major > 2 || (hdf5_major == 2 && hdf5_minor >= 3)) {
         char *str_p = NULL;
-        long _blosc2_major, _blosc2_minor;
+        int _blosc2_major, _blosc2_minor;
         const char *_blosc2_version = blosc2_get_version_string();
+
+        /* Check for NULL version string */
+        if (_blosc2_version == NULL)
+            PUSH_ERR("blosc2_get_filter_struct", H5E_BADVALUE, "no blosc2 version string returned");
+
+        /* Parse major and minor versions */
+        if (sscanf(_blosc2_version, "%d.%d", &_blosc2_major, &_blosc2_minor) != 2)
+            PUSH_ERR("blosc2_get_filter_struct", H5E_BADVALUE, "invalid blosc2 version string");
 
         /* Only support thread safety with blosc2 >= 3.6.0. Still use v3 struct and
          * H5Z_FEAT_FILTER_NO_H5_CALLS otherwise, so this filter can be called concurrently with
          * other threads in other filters or in I/O, even if only one thread is in this filter at a
          * time. */
-        /* Read major version */
-        _blosc2_major = strtol(_blosc2_version, &str_p, 10);
-        if (str_p[0] != '.') {
-            PUSH_ERR("blosc2_get_filter_struct", H5E_BADVALUE, "invalid version string");
-            return NULL;
-        }
-
-        if (_blosc2_major > 3)
-        /* Major version is greater than 3, so it's definitely after 3.6.0 */
-            blosc2_H5Filter_v3->feature_flags |= H5Z_FEAT_FILTER_THREADSAFE;
-        else if(_blosc2_major == 3) {
-            /* Major version is 3, read minor version */
-            str_p++;
-            _blosc2_minor = strtol(str_p, &str_p, 10);
-            if (str_p[0] != '.') {
-                PUSH_ERR("blosc2_get_filter_struct", H5E_BADVALUE, "invalid version string");
-                return NULL;
-            }
-
-            if (_blosc2_minor >= 6)
-                blosc2_H5Filter_v3->feature_flags |= H5Z_FEAT_FILTER_THREADSAFE;
-        }
-        return (void *)blosc2_H5Filter_v3;
+        if (_blosc2_major > 3 || (_blosc2_major == 3 && _blosc2_minor >= 6))
+            return (const void *)blosc2_H5Filter_v3_ts;
+        else
+            return (const void *)blosc2_H5Filter_v3_nots;
     }
     else
 #endif /* H5_VERSION_GE(2, 3, 0) */
@@ -138,14 +153,12 @@ void *blosc2_get_filter_struct(void) {
 /* Register the filter, passing on the HDF5 return value */
 int register_blosc2(char **version, char **date){
 
-    void *blosc2_H5Filter = NULL;
+    const void *blosc2_H5Filter = NULL;
     int retval;
 
     /* Initialize blosc2, and do c-blosc2's lazy one-time setup here while HDF5 is still
      * serial */
-    blosc2_init();
-    (void)blosc2_get_io_cb(BLOSC2_IO_FILESYSTEM);
-    (void)blosc2_list_compressors();
+    init_blosc2_threadsafe();
 
     /* Get pointer to filter struct */
     blosc2_H5Filter = blosc2_get_filter_struct();
