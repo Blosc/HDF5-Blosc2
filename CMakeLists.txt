@@ -23,8 +23,10 @@ endif()
 # dependencies: HDF5
 # FindHDF5 first looks for HDF5's own hdf5-config.cmake, which can be pointed
 # to with HDF5_DIR or HDF5_ROOT, and defines HDF5::HDF5 in all cases.
+# MODULE keeps CMAKE_FIND_PACKAGE_PREFER_CONFIG from skipping FindHDF5:
+# hdf5-config.cmake alone does not define HDF5::HDF5.
 if(NOT TARGET HDF5::HDF5)
-    find_package(HDF5 REQUIRED COMPONENTS C)
+    find_package(HDF5 MODULE REQUIRED COMPONENTS C)
 endif()
 
 # dependencies: C-Blosc2
