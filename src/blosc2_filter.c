@@ -600,7 +600,10 @@ size_t blosc2_filter_function(unsigned flags, size_t cd_nelmts,
                  "B2ND array rank (%hhd) != filter rank (%d)", array->ndim, ndim);
         goto b2nd_decomp_out;
       }
-      int64_t start[B2ND_MAX_DIM], stop[B2ND_MAX_DIM], size = typesize;
+      int64_t start[B2ND_MAX_DIM], stop[B2ND_MAX_DIM];
+      /* Use the item size of the array, since that is what gets decompressed;
+       * the filter value may be different in a damaged file. */
+      int64_t size = array->sc->typesize;
       for (int i = 0; i < array->ndim; i++) {
         start[i] = 0;
         stop[i] = array->shape[i];
@@ -618,7 +621,17 @@ size_t blosc2_filter_function(unsigned flags, size_t cd_nelmts,
           goto b2nd_decomp_out;
         }
       }
-      assert(outbuf_size >= size);
+      if (size < 0 || (uint64_t)size > outbuf_size) {
+        PUSH_ERR("blosc2_filter", H5E_CALLBACK,
+                 "B2ND array data does not fit in the chunk size (filter value)");
+        goto b2nd_decomp_out;
+      }
+      if (ndim >= 0 && (size_t)size != chunksize) {
+        PUSH_ERR("blosc2_filter", H5E_CALLBACK,
+                 "B2ND array typesize (%d) != filter typesize (%zu)",
+                 (int)array->sc->typesize, typesize);
+        goto b2nd_decomp_out;
+      }
 
       outbuf = malloc(outbuf_size);
       if (outbuf == NULL) {
@@ -638,10 +651,10 @@ size_t blosc2_filter_function(unsigned flags, size_t cd_nelmts,
 
     } else {
 
-      uint8_t *chunk;
+      uint8_t *chunk = NULL;
       blosc2_context *dctx = NULL;
 
-      bool needs_free;
+      bool needs_free = false;
       cbytes = blosc2_schunk_get_lazychunk(schunk, 0, &chunk, &needs_free);
       if (cbytes < 0) {
         PUSH_ERR("blosc2_filter", H5E_CALLBACK, "Cannot get chunk from super-chunk");
@@ -650,7 +663,10 @@ size_t blosc2_filter_function(unsigned flags, size_t cd_nelmts,
 
       /* Get the exact outbuf_size from the buffer header */
       int32_t nbytes;
-      blosc2_cbuffer_sizes(chunk, &nbytes, NULL, NULL);
+      if (blosc2_cbuffer_sizes(chunk, &nbytes, NULL, NULL) < 0) {
+        PUSH_ERR("blosc2_filter", H5E_CALLBACK, "Cannot get chunk size from its header");
+        goto b2_decomp_out;
+      }
       outbuf_size = nbytes;
 
 #ifdef BLOSC2_DEBUG
