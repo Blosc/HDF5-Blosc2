@@ -52,7 +52,7 @@ herr_t blosc2_set_local(hid_t dcpl, hid_t type, hid_t space);
 
 /* Use H5Z_class3_t if available (introduced in HDF5 2.3.0) */
 #if H5_VERSION_GE(2, 3, 0)
-const H5Z_class3_t blosc2_H5Filter_v3_ts[1] = {
+static const H5Z_class3_t blosc2_H5Filter_v3_ts[1] = {
     {
         H5Z_CLASS_T_VERS_3,
         (H5Z_filter_t)(FILTER_BLOSC2),
@@ -67,7 +67,7 @@ const H5Z_class3_t blosc2_H5Filter_v3_ts[1] = {
             H5Z_FEAT_FILTER_NO_H5_CALLS, /* This filter is thread-safe and does not re-enter the HDF5 library */
     }
 };
-const H5Z_class3_t blosc2_H5Filter_v3_nots[1] = {
+static const H5Z_class3_t blosc2_H5Filter_v3_nots[1] = {
     {
         H5Z_CLASS_T_VERS_3,
         (H5Z_filter_t)(FILTER_BLOSC2),
@@ -82,7 +82,7 @@ const H5Z_class3_t blosc2_H5Filter_v3_nots[1] = {
     }
 };
 #endif /* H5_VERSION_GE */
-const H5Z_class2_t blosc2_H5Filter_v2[1] = {
+static const H5Z_class2_t blosc2_H5Filter_v2[1] = {
     {
         H5Z_CLASS_T_VERS,
         (H5Z_filter_t)(FILTER_BLOSC2),
@@ -124,7 +124,6 @@ const void *blosc2_get_filter_struct(void) {
 
     /* If the version is >= 2.3.0, then check blosc2 version, otherwise use v2 */
     if (hdf5_major > 2 || (hdf5_major == 2 && hdf5_minor >= 3)) {
-        char *str_p = NULL;
         int _blosc2_major, _blosc2_minor;
         const char *_blosc2_version = blosc2_get_version_string();
 
@@ -145,7 +144,7 @@ const void *blosc2_get_filter_struct(void) {
     }
     else
 #endif /* H5_VERSION_GE(2, 3, 0) */
-        return (void *)blosc2_H5Filter_v2;
+        return blosc2_H5Filter_v2;
 }
 
 /* Register the filter, passing on the HDF5 return value */
