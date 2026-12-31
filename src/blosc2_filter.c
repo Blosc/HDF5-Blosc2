@@ -606,11 +606,11 @@ size_t blosc2_filter_function(unsigned flags, size_t cd_nelmts,
                  (int)array->sc->typesize, typesize);
         goto b2nd_decomp_out;
       }
-      int64_t start[B2ND_MAX_DIM], stop[B2ND_MAX_DIM], size = typesize;
+      int64_t start[B2ND_MAX_DIM], stop[B2ND_MAX_DIM];
+      uint64_t size = typesize;
       for (int i = 0; i < array->ndim; i++) {
         start[i] = 0;
         stop[i] = array->shape[i];
-        size *= array->shape[i];
         if (ndim >= 0 && array->shape[i] != chunkshape[i]) {
           /* The HDF5 filter pipeline needs the filter to always return full chunks,
            * even for margin chunks where data does not fill the whole chunk
@@ -623,10 +623,18 @@ size_t blosc2_filter_function(unsigned flags, size_t cd_nelmts,
                    i, array->shape[i], i, chunkshape[i]);
           goto b2nd_decomp_out;
         }
+        /* The division also keeps the product from overflowing. */
+        if (array->shape[i] <= 0 || size > outbuf_size / (uint64_t)array->shape[i]) {
+          PUSH_ERR("blosc2_filter", H5E_CALLBACK,
+                   "B2ND array data does not fit in the chunk size (filter value)");
+          goto b2nd_decomp_out;
+        }
+        size *= (uint64_t)array->shape[i];
       }
-      if (size < 0 || (uint64_t)size > outbuf_size) {
+      if (size != outbuf_size) {
         PUSH_ERR("blosc2_filter", H5E_CALLBACK,
-                 "B2ND array data does not fit in the chunk size (filter value)");
+                 "B2ND array data size (%llu) != chunk size (filter value, %zu)",
+                 (unsigned long long)size, outbuf_size);
         goto b2nd_decomp_out;
       }
 
@@ -641,7 +649,7 @@ size_t blosc2_filter_function(unsigned flags, size_t cd_nelmts,
         PUSH_ERR("blosc2_filter", H5E_CALLBACK, "Cannot decompress B2ND array into buffer");
         goto b2nd_decomp_out;
       }
-      status = size;
+      status = (int64_t)size;
 
       b2nd_decomp_out:
       if (array) b2nd_free(array);
@@ -658,13 +666,21 @@ size_t blosc2_filter_function(unsigned flags, size_t cd_nelmts,
         goto b2_decomp_out;
       }
 
-      /* Get the exact outbuf_size from the buffer header */
+      /* Get the exact data size from the buffer header */
       int32_t nbytes;
-      if (blosc2_cbuffer_sizes(chunk, &nbytes, NULL, NULL) < 0) {
+      if (blosc2_cbuffer_sizes(chunk, &nbytes, NULL, NULL) < 0 || nbytes < 0) {
         PUSH_ERR("blosc2_filter", H5E_CALLBACK, "Cannot get chunk size from its header");
         goto b2_decomp_out;
       }
-      outbuf_size = nbytes;
+
+      /* This size can differ from the chunk size in the filter values if another
+       * filter changed the data before the compression (e.g. Fletcher32 added a
+       * checksum or scale-offset packed the values), and this filter cannot see
+       * the others. But if there is none, HDF5 < 2.2.0 reads a full chunk without
+       * comparing sizes, so the buffer always has room for a full chunk. */
+      if (outbuf_size < (size_t)nbytes) {
+        outbuf_size = nbytes;
+      }
 
 #ifdef BLOSC2_DEBUG
       fprintf(stderr, "Blosc2: Decompress %zd chunk w/buffer %zd\n", nbytes, outbuf_size);
@@ -675,11 +691,12 @@ size_t blosc2_filter_function(unsigned flags, size_t cd_nelmts,
         PUSH_ERR("blosc2_filter", H5E_CALLBACK, "Cannot allocate decompression buffer");
         goto b2_decomp_out;
       }
+      memset((uint8_t *)outbuf + nbytes, 0, outbuf_size - nbytes);
 
       blosc2_dparams dparams = BLOSC2_DPARAMS_DEFAULTS;
       dparams.schunk = schunk;
       dctx = blosc2_create_dctx(dparams);
-      status = blosc2_decompress_ctx(dctx, chunk, cbytes, outbuf, (int32_t) outbuf_size);
+      status = blosc2_decompress_ctx(dctx, chunk, cbytes, outbuf, nbytes);
       if (status <= 0) {
         PUSH_ERR("blosc2_filter", H5E_CALLBACK, "Cannot decompress chunk into buffer");
         goto b2_decomp_out;
